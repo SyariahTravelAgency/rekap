@@ -88,6 +88,26 @@
       display: none !important;
     }
 
+    /* Grid adaptif & animasi panel extend ke bawah (No. 7 s/d 11) */
+    .detail-extend-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.75rem;
+    }
+    @keyframes expandPanelDown {
+      from {
+        opacity: 0;
+        transform: translateY(-6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .detail-extend-panel {
+      animation: expandPanelDown 0.18s ease-out forwards;
+    }
+
     /* Kanvas tanda tangan digital responsif (mouse & layar sentuh) */
     .signature-canvas {
       touch-action: none;
@@ -474,13 +494,13 @@
       </div>
     </section>
 
-    <!-- Tabel Utama Transaksi Tiket Pesawat (11 Kolom Utama + Checklist + Aksi) -->
+    <!-- Tabel Utama Transaksi Tiket Pesawat (Kolom 1-6 + Fitur Extend ke Bawah untuk No. 7-11 + Aksi) -->
     <section aria-label="Tabel Rekap Penjualan Tiket" class="bg-white/95 backdrop-blur-xs rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
       <div class="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h2 class="text-base font-bold text-slate-900">Daftar Transaksi Tiket Pesawat</h2>
           <p class="text-xs text-slate-500">
-            Centang 2 atau lebih transaksi untuk digabungkan menjadi 1 tagihan PDF sekaligus
+            Klik <strong>Rincian (7–11)</strong> atau baris transaksi untuk membuka detail ke bawah &bull; Centang 2+ transaksi untuk gabung tagihan PDF
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
@@ -505,6 +525,20 @@
               Batal
             </button>
           </div>
+
+          <!-- Tombol Buka / Tutup Semua Detail No. 7-11 -->
+          <button
+            id="btnToggleExpandAll"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition cursor-pointer"
+            title="Buka atau tutup seluruh rincian nomor 7 sampai 11"
+          >
+            <svg id="iconExpandAll" xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-[#0f5e5b] transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+            <span id="labelExpandAll">Buka Semua (7–11)</span>
+          </button>
+
           <span id="tableCountBadge" class="text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
             0 data tampil
           </span>
@@ -530,15 +564,11 @@
               <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">4. Tanggal Penerbangan</th>
               <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">5. Maskapai</th>
               <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">6. Qty</th>
-              <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">7. Rekap Bulanan</th>
-              <th scope="col" class="px-4 py-3 text-right whitespace-nowrap">8. Harga Jual</th>
-              <th scope="col" class="col-hpp px-4 py-3 text-right whitespace-nowrap">9. HPP</th>
-              <th scope="col" class="col-profit px-4 py-3 text-right whitespace-nowrap">10. Keuntungan</th>
-              <th scope="col" class="px-4 py-3 text-right whitespace-nowrap">11. Sisa Pembayaran</th>
+              <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Rincian (7–11)</th>
               <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Aksi</th>
             </tr>
           </thead>
-          <tbody id="ticketsTableBody" class="divide-y divide-slate-100 bg-white">
+          <tbody id="ticketsTableBody" class="bg-white">
             <!-- Diisi dinamis oleh JavaScript -->
           </tbody>
         </table>
@@ -1642,6 +1672,7 @@
       // State aplikasi
       let tickets = [];
       let selectedTicketIds = new Set();
+      let expandedTicketIds = new Set();
       let pendingConfirmAction = null;
       let columnPrefs = { showHpp: true, showProfit: true };
       // Mode sinkronisasi input pembayaran di modal: 'auto_paid' | 'remaining' | 'paid'
@@ -1667,6 +1698,9 @@
         ticketsTableBody: document.getElementById('ticketsTableBody'),
         emptyStateBox: document.getElementById('emptyStateBox'),
         tableCountBadge: document.getElementById('tableCountBadge'),
+        btnToggleExpandAll: document.getElementById('btnToggleExpandAll'),
+        iconExpandAll: document.getElementById('iconExpandAll'),
+        labelExpandAll: document.getElementById('labelExpandAll'),
         bulkSelectionBar: document.getElementById('bulkSelectionBar'),
         selectedCountLabel: document.getElementById('selectedCountLabel'),
         btnCreateCombinedInvoice: document.getElementById('btnCreateCombinedInvoice'),
@@ -2168,12 +2202,36 @@
         });
       }
 
-      // Bersihkan ID terpilih yang sudah tidak ada di daftar transaksi
+      // Bersihkan ID terpilih & ID baris terbuka yang sudah tidak ada di daftar transaksi
       function pruneSelectedTicketIds() {
         const validIds = new Set(tickets.map((t) => t.id));
         selectedTicketIds.forEach((id) => {
           if (!validIds.has(id)) selectedTicketIds.delete(id);
         });
+        expandedTicketIds.forEach((id) => {
+          if (!validIds.has(id)) expandedTicketIds.delete(id);
+        });
+      }
+
+      // Perbarui status tombol Buka Semua / Tutup Semua (No. 7-11)
+      function updateExpandAllUi(visibleRows = getFilteredTickets()) {
+        if (!dom.btnToggleExpandAll) return;
+        if (visibleRows.length === 0) {
+          dom.btnToggleExpandAll.disabled = true;
+          dom.btnToggleExpandAll.classList.add('opacity-50', 'cursor-not-allowed');
+          if (dom.labelExpandAll) dom.labelExpandAll.textContent = 'Buka Semua (7–11)';
+          if (dom.iconExpandAll) dom.iconExpandAll.classList.remove('rotate-180');
+          return;
+        }
+        dom.btnToggleExpandAll.disabled = false;
+        dom.btnToggleExpandAll.classList.remove('opacity-50', 'cursor-not-allowed');
+        const allVisibleExpanded = visibleRows.every((t) => expandedTicketIds.has(t.id));
+        if (dom.labelExpandAll) {
+          dom.labelExpandAll.textContent = allVisibleExpanded ? 'Tutup Semua (7–11)' : 'Buka Semua (7–11)';
+        }
+        if (dom.iconExpandAll) {
+          dom.iconExpandAll.classList.toggle('rotate-180', allVisibleExpanded);
+        }
       }
 
       // Perbarui tampilan bilah Gabung Tagihan dan checkbox "Pilih Semua"
@@ -2293,6 +2351,7 @@
           dom.ticketsTableBody.innerHTML = '';
           dom.emptyStateBox.classList.remove('hidden');
           updateSelectionUi(rows);
+          updateExpandAllUi(rows);
           return;
         }
 
@@ -2301,34 +2360,41 @@
         const sorted = [...rows].sort((a, b) => (b.bookingDate || '').localeCompare(a.bookingDate || ''));
 
         dom.ticketsTableBody.innerHTML = sorted
-          .map((t) => {
+          .map((t, index) => {
             const calc = calcTransactionTotals(t);
             const mInfo = getRekapMonthInfo(t, basis);
             const routeText = `${t.origin || '-'} → ${t.destination || '-'}`;
             const profitColor = calc.profit < 0 ? 'text-rose-700' : 'text-emerald-700';
-            const badgeColor = calc.profit < 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700';
+            const badgeColor = calc.profit < 0 ? 'bg-rose-50 text-rose-700 border border-rose-200/70' : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70';
             const isSelected = selectedTicketIds.has(t.id);
+            const isExpanded = expandedTicketIds.has(t.id);
+            const basisLabel = basis === 'flight' ? 'Basis Bulan Penerbangan' : 'Basis Bulan Pemesanan';
 
             const sellDetailHtml =
               calc.items.length > 1
-                ? `<div class="mt-0.5 space-y-0.5 text-[11px] font-normal text-slate-500">
-                    ${calc.items.map((it, idx) => `<div>T${idx + 1}: ${formatRupiah(it.sellPrice)}</div>`).join('')}
+                ? `<div class="mt-1 space-y-0.5 text-[11px] font-normal text-slate-500">
+                    ${calc.items.map((it, idx) => `<div>Tiket #${idx + 1}: ${formatRupiah(it.sellPrice)}</div>`).join('')}
                    </div>`
-                : '';
+                : `<div class="mt-1 text-[11px] text-slate-500">1 tiket (${formatRupiah(calc.totalSell)})</div>`;
 
             const hppDetailHtml =
               calc.items.length > 1
-                ? `<div class="mt-0.5 space-y-0.5 text-[11px] font-normal text-slate-500">
-                    ${calc.items.map((it, idx) => `<div>T${idx + 1}: ${formatRupiah(it.hpp)}</div>`).join('')}
+                ? `<div class="mt-1 space-y-0.5 text-[11px] font-normal text-slate-500">
+                    ${calc.items.map((it, idx) => `<div>Tiket #${idx + 1}: ${formatRupiah(it.hpp)}</div>`).join('')}
                    </div>`
-                : '';
+                : `<div class="mt-1 text-[11px] text-slate-500">Modal 1 tiket</div>`;
 
             const remainingHtml =
               calc.remainingPayment > 0
-                ? `<div class="font-bold text-amber-700">${formatRupiah(calc.remainingPayment)}</div>
-                   <div class="text-[11px] text-slate-500">Terbayar: ${formatRupiah(calc.paidAmount)}</div>`
-                : `<div class="font-semibold text-emerald-700">Rp 0</div>
-                   <span class="inline-block text-[11px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">Lunas</span>`;
+                ? `<div class="text-sm sm:text-base font-bold text-amber-700">${formatRupiah(calc.remainingPayment)}</div>
+                   <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                     <span class="inline-block font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Belum Lunas</span>
+                     <span>Terbayar: ${formatRupiah(calc.paidAmount)}</span>
+                   </div>`
+                : `<div class="text-sm sm:text-base font-bold text-emerald-700">Rp 0</div>
+                   <div class="mt-1">
+                     <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Lunas</span>
+                   </div>`;
 
             const quickPayBtnHtml =
               calc.remainingPayment > 0
@@ -2343,74 +2409,97 @@
                    </button>`
                 : '';
 
+            const statusDotClass = calc.remainingPayment > 0 ? 'bg-amber-500' : 'bg-emerald-500';
+            const statusDotTitle = calc.remainingPayment > 0
+              ? `Sisa pembayaran: ${formatRupiah(calc.remainingPayment)}`
+              : 'Pembayaran lunas';
+
+            const topBorderClass = index === 0 ? '' : 'border-t border-slate-100';
+            const mainRowBgClass = isSelected
+              ? 'bg-teal-50/60 hover:bg-teal-50/90'
+              : isExpanded
+              ? 'bg-slate-50/70 hover:bg-slate-100/70'
+              : 'hover:bg-slate-50/80';
+            const detailRowBgClass = isSelected ? 'bg-teal-50/40' : 'bg-slate-50/65';
+
             return `
-              <tr class="${isSelected ? 'bg-teal-50/60 hover:bg-teal-50/90' : 'hover:bg-slate-50/80'} transition">
+              <tr
+                data-main-row="${escapeHtml(t.id)}"
+                class="${topBorderClass} ${mainRowBgClass} transition cursor-pointer"
+                title="Klik baris atau tombol Rincian untuk melihat detail No. 7 s/d 11"
+              >
                 <!-- Checklist Gabung Tagihan -->
-                <td class="px-3 py-3 text-center align-top">
+                <td class="px-3 py-3 text-center align-middle" data-no-row-toggle="true">
                   <input
                     type="checkbox"
                     data-action="toggleSelect"
                     data-id="${escapeHtml(t.id)}"
                     ${isSelected ? 'checked' : ''}
                     aria-label="Pilih transaksi ${escapeHtml(t.customerName || t.id)}"
-                    class="w-4 h-4 rounded border-slate-300 text-[#0f5e5b] focus:ring-teal-500 cursor-pointer mt-0.5"
+                    class="w-4 h-4 rounded border-slate-300 text-[#0f5e5b] focus:ring-teal-500 cursor-pointer"
                   />
                 </td>
                 <!-- 1. Nama Pemesan -->
-                <td class="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap align-top">
-                  ${escapeHtml(t.customerName || '-')}
+                <td class="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap align-middle">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full ${statusDotClass} shrink-0" title="${escapeHtml(statusDotTitle)}"></span>
+                    <span>${escapeHtml(t.customerName || '-')}</span>
+                  </div>
                 </td>
                 <!-- 2. Rute Dari dan Ke -->
-                <td class="px-4 py-3 font-medium text-slate-800 whitespace-nowrap align-top">
+                <td class="px-4 py-3 font-medium text-slate-800 whitespace-nowrap align-middle">
                   ${escapeHtml(routeText)}
                 </td>
                 <!-- 3. Tanggal Pemesanan -->
-                <td class="px-4 py-3 text-slate-700 whitespace-nowrap tabular-nums align-top">
+                <td class="px-4 py-3 text-slate-700 whitespace-nowrap tabular-nums align-middle">
                   ${escapeHtml(formatDateId(t.bookingDate))}
                 </td>
                 <!-- 4. Tanggal Penerbangan -->
-                <td class="px-4 py-3 text-slate-700 whitespace-nowrap tabular-nums align-top">
+                <td class="px-4 py-3 text-slate-700 whitespace-nowrap tabular-nums align-middle">
                   ${escapeHtml(formatDateId(t.flightDate))}
                 </td>
                 <!-- 5. Maskapai -->
-                <td class="px-4 py-3 whitespace-nowrap align-top">
+                <td class="px-4 py-3 whitespace-nowrap align-middle">
                   <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-medium bg-sky-50 text-sky-800 border border-sky-100">
                     ${escapeHtml(t.airline || '-')}
                   </span>
                 </td>
                 <!-- 6. Qty -->
-                <td class="px-4 py-3 text-center whitespace-nowrap tabular-nums align-top">
+                <td class="px-4 py-3 text-center whitespace-nowrap tabular-nums align-middle">
                   <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-800">
                     ${calc.qty} tiket
                   </span>
                 </td>
-                <!-- 7. Rekap Bulanan -->
-                <td class="px-4 py-3 text-slate-700 whitespace-nowrap align-top">
-                  <span class="font-medium text-slate-800">${escapeHtml(mInfo.label)}</span>
-                </td>
-                <!-- 8. Harga Jual -->
-                <td class="px-4 py-3 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums align-top">
-                  <div>${formatRupiah(calc.totalSell)}</div>
-                  ${sellDetailHtml}
-                </td>
-                <!-- 9. HPP -->
-                <td class="col-hpp px-4 py-3 text-right text-slate-700 whitespace-nowrap tabular-nums align-top">
-                  <div class="font-medium">${formatRupiah(calc.totalHpp)}</div>
-                  ${hppDetailHtml}
-                </td>
-                <!-- 10. Keuntungan -->
-                <td class="col-profit px-4 py-3 text-right whitespace-nowrap tabular-nums align-top">
-                  <div class="font-semibold ${profitColor}">${formatRupiah(calc.profit)}</div>
-                  <span class="inline-block text-[11px] font-medium px-1.5 py-0.5 rounded ${badgeColor}">
-                    ${formatPercent(calc.marginPct)}
-                  </span>
-                </td>
-                <!-- 11. Sisa Pembayaran -->
-                <td class="px-4 py-3 text-right whitespace-nowrap tabular-nums align-top">
-                  ${remainingHtml}
+                <!-- Tombol Extend ke Bawah (No. 7 s/d 11) -->
+                <td class="px-4 py-3 text-center whitespace-nowrap align-middle" data-no-row-toggle="true">
+                  <button
+                    type="button"
+                    data-action="toggleExpand"
+                    data-id="${escapeHtml(t.id)}"
+                    aria-expanded="${isExpanded ? 'true' : 'false'}"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                      isExpanded
+                        ? 'bg-[#0f5e5b] text-white border-[#0f5e5b] shadow-2xs'
+                        : 'bg-white hover:bg-teal-50 text-[#0f5e5b] border-teal-200'
+                    }"
+                  >
+                    <span>${isExpanded ? 'Tutup Detail' : 'Detail 7–11'}</span>
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      class="w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="m6 9 6 6 6-6"/>
+                    </svg>
+                  </button>
                 </td>
                 <!-- Aksi Tagihan, Lunasi, Edit, & Hapus -->
-                <td class="px-4 py-3 text-center whitespace-nowrap align-top">
+                <td class="px-4 py-3 text-center whitespace-nowrap align-middle" data-no-row-toggle="true">
                   <div class="inline-flex items-center gap-1">
                     <button
                       type="button"
@@ -2441,11 +2530,64 @@
                   </div>
                 </td>
               </tr>
+
+              <!-- Baris Extend ke Bawah: Rincian No. 7 sampai 11 -->
+              <tr
+                data-detail-row="${escapeHtml(t.id)}"
+                class="${isExpanded ? '' : 'hidden'} ${detailRowBgClass}"
+              >
+                <td colspan="9" class="px-4 sm:px-6 pb-4 pt-1">
+                  <div class="detail-extend-panel rounded-xl bg-white border border-slate-200/90 border-l-4 border-l-[#0f5e5b] p-3.5 shadow-2xs">
+                    <div class="detail-extend-grid tabular-nums">
+                      <!-- 7. Rekap Bulanan -->
+                      <div class="rounded-lg bg-slate-50/90 border border-slate-100 p-2.5">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">7. Rekap Bulanan</div>
+                        <div class="mt-1 text-sm sm:text-base font-bold text-[#0f5e5b]">${escapeHtml(mInfo.label)}</div>
+                        <div class="mt-1 text-[11px] text-slate-500">${escapeHtml(basisLabel)}</div>
+                      </div>
+
+                      <!-- 8. Harga Jual -->
+                      <div class="rounded-lg bg-slate-50/90 border border-slate-100 p-2.5">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">8. Harga Jual</div>
+                        <div class="mt-1 text-sm sm:text-base font-bold text-slate-900">${formatRupiah(calc.totalSell)}</div>
+                        ${sellDetailHtml}
+                      </div>
+
+                      <!-- 9. HPP -->
+                      <div class="col-hpp rounded-lg bg-slate-50/90 border border-slate-100 p-2.5">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">9. HPP (Modal)</div>
+                        <div class="mt-1 text-sm sm:text-base font-bold text-slate-800">${formatRupiah(calc.totalHpp)}</div>
+                        ${hppDetailHtml}
+                      </div>
+
+                      <!-- 10. Keuntungan -->
+                      <div class="col-profit rounded-lg bg-slate-50/90 border border-slate-100 p-2.5">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">10. Keuntungan</div>
+                        <div class="mt-1 text-sm sm:text-base font-bold ${profitColor}">${formatRupiah(calc.profit)}</div>
+                        <div class="mt-1">
+                          <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full ${badgeColor}">
+                            Margin ${formatPercent(calc.marginPct)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <!-- 11. Sisa Pembayaran -->
+                      <div class="rounded-lg bg-slate-50/90 border border-slate-100 p-2.5">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">11. Sisa Pembayaran</div>
+                        <div class="mt-1">
+                          ${remainingHtml}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+              </tr>
             `;
           })
           .join('');
 
         updateSelectionUi(rows);
+        updateExpandAllUi(rows);
       }
 
       function renderMonthlySummaries(rows, basis) {
@@ -4596,47 +4738,115 @@
 
         dom.ticketForm.addEventListener('submit', handleFormSubmit);
 
-        // Delegasi tombol Aksi pada tabel transaksi (Tagihan, Lunasi, Edit, Hapus)
+        // Fungsi helper toggle baris extend ke bawah (No. 7 s/d 11) tanpa merender ulang seluruh tabel
+        const toggleRowExpandDom = (id) => {
+          if (!id) return;
+          const willExpand = !expandedTicketIds.has(id);
+          if (willExpand) {
+            expandedTicketIds.add(id);
+          } else {
+            expandedTicketIds.delete(id);
+          }
+
+          const escapedSelectorId = window.CSS && CSS.escape ? CSS.escape(id) : id.replace(/"/g, '\"');
+          const mainRow = dom.ticketsTableBody.querySelector(`tr[data-main-row="${escapedSelectorId}"]`);
+          const detailRow = dom.ticketsTableBody.querySelector(`tr[data-detail-row="${escapedSelectorId}"]`);
+          const toggleBtn = mainRow ? mainRow.querySelector('button[data-action="toggleExpand"]') : null;
+
+          if (detailRow) {
+            detailRow.classList.toggle('hidden', !willExpand);
+          }
+          if (mainRow && !selectedTicketIds.has(id)) {
+            mainRow.classList.toggle('bg-slate-50/70', willExpand);
+            mainRow.classList.toggle('hover:bg-slate-100/70', willExpand);
+            mainRow.classList.toggle('hover:bg-slate-50/80', !willExpand);
+          }
+          if (toggleBtn) {
+            toggleBtn.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
+            toggleBtn.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+              willExpand
+                ? 'bg-[#0f5e5b] text-white border-[#0f5e5b] shadow-2xs'
+                : 'bg-white hover:bg-teal-50 text-[#0f5e5b] border-teal-200'
+            }`;
+            const labelSpan = toggleBtn.querySelector('span');
+            const svgIcon = toggleBtn.querySelector('svg');
+            if (labelSpan) labelSpan.textContent = willExpand ? 'Tutup Detail' : 'Detail 7–11';
+            if (svgIcon) svgIcon.classList.toggle('rotate-180', willExpand);
+          }
+          updateExpandAllUi(getFilteredTickets());
+        };
+
+        // Tombol Buka Semua / Tutup Semua (No. 7-11)
+        if (dom.btnToggleExpandAll) {
+          dom.btnToggleExpandAll.addEventListener('click', () => {
+            const visibleRows = getFilteredTickets();
+            if (visibleRows.length === 0) return;
+            const allVisibleExpanded = visibleRows.every((t) => expandedTicketIds.has(t.id));
+            if (allVisibleExpanded) {
+              visibleRows.forEach((t) => expandedTicketIds.delete(t.id));
+            } else {
+              visibleRows.forEach((t) => expandedTicketIds.add(t.id));
+            }
+            renderTicketsTable(visibleRows, dom.selectMonthBasis.value);
+          });
+        }
+
+        // Delegasi tombol Aksi & klik baris extend pada tabel transaksi
         dom.ticketsTableBody.addEventListener('click', (e) => {
           const btn = e.target.closest('button[data-action]');
-          if (!btn) return;
-          const action = btn.getAttribute('data-action');
-          const id = btn.getAttribute('data-id');
-          const found = tickets.find((item) => item.id === id);
-          if (!found) return;
+          if (btn) {
+            const action = btn.getAttribute('data-action');
+            const id = btn.getAttribute('data-id');
+            const found = tickets.find((item) => item.id === id);
+            if (!found) return;
 
-          if (action === 'invoice') {
-            openInvoiceModal(id);
-          } else if (action === 'markPaid') {
-            const { remainingPayment } = calcTransactionTotals(found);
-            openConfirmModal(
-              'Konfirmasi Pelunasan',
-              `Tandai transaksi atas nama "${found.customerName || '-'}" (${found.origin} → ${found.destination}) dengan sisa ${formatRupiah(remainingPayment)} sebagai LUNAS?`,
-              () => {
-                const idx = tickets.findIndex((item) => item.id === id);
-                if (idx !== -1) {
-                  tickets[idx] = normalizeTicket({ ...tickets[idx], remainingPayment: 0 });
+            if (action === 'toggleExpand') {
+              toggleRowExpandDom(id);
+            } else if (action === 'invoice') {
+              openInvoiceModal(id);
+            } else if (action === 'markPaid') {
+              const { remainingPayment } = calcTransactionTotals(found);
+              openConfirmModal(
+                'Konfirmasi Pelunasan',
+                `Tandai transaksi atas nama "${found.customerName || '-'}" (${found.origin} → ${found.destination}) dengan sisa ${formatRupiah(remainingPayment)} sebagai LUNAS?`,
+                () => {
+                  const idx = tickets.findIndex((item) => item.id === id);
+                  if (idx !== -1) {
+                    tickets[idx] = normalizeTicket({ ...tickets[idx], remainingPayment: 0 });
+                    saveTickets();
+                    renderAll();
+                    showToast('Status pembayaran diperbarui menjadi Lunas.');
+                  }
+                }
+              );
+            } else if (action === 'edit') {
+              openTicketModal(found);
+            } else if (action === 'delete') {
+              const { totalSell } = calcTransactionTotals(found);
+              openConfirmModal(
+                'Hapus Transaksi Tiket',
+                `Hapus transaksi atas nama "${found.customerName || '-'}" rute "${found.origin} → ${found.destination}" (${found.airline}) senilai ${formatRupiah(totalSell)}?`,
+                () => {
+                  tickets = tickets.filter((item) => item.id !== id);
+                  selectedTicketIds.delete(id);
+                  expandedTicketIds.delete(id);
                   saveTickets();
                   renderAll();
-                  showToast('Status pembayaran diperbarui menjadi Lunas.');
+                  showToast('Transaksi tiket telah dihapus.');
                 }
-              }
-            );
-          } else if (action === 'edit') {
-            openTicketModal(found);
-          } else if (action === 'delete') {
-            const { totalSell } = calcTransactionTotals(found);
-            openConfirmModal(
-              'Hapus Transaksi Tiket',
-              `Hapus transaksi atas nama "${found.customerName || '-'}" rute "${found.origin} → ${found.destination}" (${found.airline}) senilai ${formatRupiah(totalSell)}?`,
-              () => {
-                tickets = tickets.filter((item) => item.id !== id);
-                selectedTicketIds.delete(id);
-                saveTickets();
-                renderAll();
-                showToast('Transaksi tiket telah dihapus.');
-              }
-            );
+              );
+            }
+            return;
+          }
+
+          // Klik pada sel baris utama (selain area checkbox/tombol aksi) ikut membuka/menutup detail 7-11
+          if (e.target.closest('[data-no-row-toggle="true"]') || e.target.closest('input, button, a, label')) {
+            return;
+          }
+          const clickedMainRow = e.target.closest('tr[data-main-row]');
+          if (clickedMainRow) {
+            const rowId = clickedMainRow.getAttribute('data-main-row');
+            toggleRowExpandDom(rowId);
           }
         });
 
@@ -4653,11 +4863,20 @@
             selectedTicketIds.delete(id);
           }
 
+          const isExpanded = expandedTicketIds.has(id);
           const rowEl = cb.closest('tr');
           if (rowEl) {
             rowEl.classList.toggle('bg-teal-50/60', cb.checked);
             rowEl.classList.toggle('hover:bg-teal-50/90', cb.checked);
-            rowEl.classList.toggle('hover:bg-slate-50/80', !cb.checked);
+            rowEl.classList.toggle('bg-slate-50/70', !cb.checked && isExpanded);
+            rowEl.classList.toggle('hover:bg-slate-100/70', !cb.checked && isExpanded);
+            rowEl.classList.toggle('hover:bg-slate-50/80', !cb.checked && !isExpanded);
+          }
+          const escapedSelectorId = window.CSS && CSS.escape ? CSS.escape(id) : id.replace(/"/g, '\"');
+          const detailRow = dom.ticketsTableBody.querySelector(`tr[data-detail-row="${escapedSelectorId}"]`);
+          if (detailRow) {
+            detailRow.classList.toggle('bg-teal-50/40', cb.checked);
+            detailRow.classList.toggle('bg-slate-50/65', !cb.checked);
           }
           updateSelectionUi(getFilteredTickets());
         });
